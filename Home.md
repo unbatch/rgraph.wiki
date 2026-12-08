@@ -15,7 +15,7 @@
 | Deploy `rgraphd`, multi-dataset ACLs, R2 sync, or MCP | [HTTP Service & MCP](HTTP-Service-and-MCP) |
 | Embed `rgraph` from Rust, C, Go, Python, or WebAssembly | [Language Bindings](Language-Bindings) |
 | Size RAM, arena pools, and review Common Crawl 2026 numbers | [Benchmarks & Memory](Benchmarks-and-Memory) |
-| Download hosted R2 snapshots or build ICIJ / EU TED graphs | [Open Datasets & R2](Open-Datasets-and-R2) |
+| Download hosted R2 snapshots (Common Crawl, ICIJ, EU TED) | [Open Datasets & R2](Open-Datasets-and-R2) |
 | Review threat model, untrusted snapshot checks, and fuzzing | [Security & Fuzzing](Security-and-Fuzzing) |
 
 ## Design Trade-offs
