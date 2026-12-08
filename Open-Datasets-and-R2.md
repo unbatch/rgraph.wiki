@@ -6,13 +6,45 @@ Do not commit raw upstream archives or `.rgraph` binaries into Git. Build artifa
 
 ## Hosted R2 Catalog
 
-| Dataset | Nodes | Edges | `.rgraph.gz` | `.rgraph` | License | Manifest |
-|---|---:|---:|---:|---:|---|---|
-| [`cc-2026-domain`](#1-common-crawl-2026-web-hostgraph-cc-2026-domain) | 145,593,231 | 1,664,605,536 | 10.95 GiB | 21.60 GiB | Common Crawl Terms | [`manifest.json`](https://data.unbatch.dev/rgraph/cc-2026-domain/latest/manifest.json) |
-| [`icij-offshore-leaks`](#2-icij-offshore-leaks-icij-offshore-leaks) | 2,016,523 | 2,900,530 | 88.72 MiB | 412.29 MiB | ODbL v1.0 / CC BY-SA 3.0 | [`manifest.json`](https://data.unbatch.dev/rgraph/icij-offshore-leaks/latest/manifest.json) |
-| [`eu-ted-2023`](#3-eu-ted-2023-contract-award-notices-eu-ted-2023) | 307,542 | 1,524,563 | 32.56 MiB | 140.17 MiB | EC Decision 2011/833/EU | [`manifest.json`](https://data.unbatch.dev/rgraph/eu-ted-2023/latest/manifest.json) |
+| Dataset | Nodes | Edges | `.rgraph.gz` | `.rgraph` | Format / Hot CSR | License | Manifest |
+|---|---:|---:|---:|---:|---|---|---|
+| [`cc-2026-host`](#1-common-crawl-2026-hostgraph-cc-2026-host) | 250,557,393 | 2,195,482,268 | 13.20 GiB | 24.49 GiB | Compressed CSR (`15.14 GiB` hot) | Common Crawl Terms | [`manifest.json`](https://data.unbatch.dev/rgraph/cc-2026-host/latest/manifest.json) |
+| [`cc-2026-domain`](#2-common-crawl-2026-domain-hostgraph-cc-2026-domain) | 145,593,231 | 1,664,605,536 | 10.95 GiB | 21.60 GiB | Flat CSR (`16.72 GiB` hot) | Common Crawl Terms | [`manifest.json`](https://data.unbatch.dev/rgraph/cc-2026-domain/latest/manifest.json) |
+| [`icij-offshore-leaks`](#3-icij-offshore-leaks-icij-offshore-leaks) | 2,016,523 | 2,900,530 | 88.72 MiB | 412.29 MiB | Flat CSR | ODbL v1.0 / CC BY-SA 3.0 | [`manifest.json`](https://data.unbatch.dev/rgraph/icij-offshore-leaks/latest/manifest.json) |
+| [`eu-ted-2023`](#4-eu-ted-2023-contract-award-notices-eu-ted-2023) | 307,542 | 1,524,563 | 32.56 MiB | 140.17 MiB | Flat CSR | EC Decision 2011/833/EU | [`manifest.json`](https://data.unbatch.dev/rgraph/eu-ted-2023/latest/manifest.json) |
 
-## 1. Common Crawl 2026 Web Hostgraph (`cc-2026-domain`)
+## 1. Common Crawl 2026 Hostgraph (`cc-2026-host`)
+
+- **Scale**: 250,557,393 host nodes, 2,195,482,268 directed `LINK` edges, 4,390,964,536 CSR arcs (crosses `u32::MAX` CSR offsets).
+- **Sizes**: `13.20 GiB` compressed (`.rgraph.gz`), `24.49 GiB` uncompressed compressed-CSR `.rgraph` (`15.14 GiB` hot CSR vs `23.48 GiB` flat — `-8.34 GiB` saved), `60 KiB` Roaring `LabelIndex`, `3.73 MiB` `KeyRadixIndex`.
+- **Hosted URL**: `https://data.unbatch.dev/rgraph/cc-2026-host/latest/cc-2026-host.rgraph.gz`
+- **Manifest**: `https://data.unbatch.dev/rgraph/cc-2026-host/latest/manifest.json`
+- **SHA-256 (`.rgraph.gz`)**: `e08c23df031d82b3e9c02a5cc0a766bcc7b2400a25895d302120abd2f72d3a36`
+- **Requires**: `rgraph v0.1.2+` (compressed `RGRAPH01` CSR).
+
+### Download and Serve (8 GiB, 16 GiB, or 64 GiB RAM)
+
+```bash
+./scripts/fetch-dataset.sh \
+  --url "https://data.unbatch.dev/rgraph/cc-2026-host/latest/cc-2026-host.rgraph.gz" \
+  --sha256 "e08c23df031d82b3e9c02a5cc0a766bcc7b2400a25895d302120abd2f72d3a36" \
+  --out ./data/cc-2026-host.rgraph
+
+# 8 GiB RAM host (hybrid NVMe mode, ~63 ms boot, 51 MiB private heap)
+./target/release/rgraphd \
+  --snapshot ./data/cc-2026-host.rgraph \
+  --storage-mode hybrid --dense-permits 0 --trusted-open \
+  --memory-limit-mb 8192 --allow-anonymous
+
+# 64 GiB RAM host (100% resident in RAM, 1x-RAM evict_then_warm reload)
+./target/release/rgraphd \
+  --snapshot ./data/cc-2026-host.rgraph \
+  --manifest-url "https://data.unbatch.dev/rgraph/cc-2026-host/latest/manifest.json" \
+  --storage-mode ram --reload-strategy evict_then_warm --trusted-open \
+  --memory-limit-mb 65536 --allow-anonymous
+```
+
+## 2. Common Crawl 2026 Domain Hostgraph (`cc-2026-domain`)
 
 - **Scale**: 145,593,231 domain nodes, 1,664,605,536 directed edges, 3,329,211,072 CSR arcs.
 - **Sizes**: `10.95 GiB` compressed (`.rgraph.gz`), `21.60 GiB` uncompressed (`.rgraph`), `16.72 GiB` hot CSR RAM, `51 KiB` compressed Roaring `LabelIndex`.
@@ -50,7 +82,7 @@ Auto-sync directly inside `rgraphd`:
   --allow-anonymous
 ```
 
-## 2. ICIJ Offshore Leaks (`icij-offshore-leaks`)
+## 3. ICIJ Offshore Leaks (`icij-offshore-leaks`)
 
 - **Scale**: 2,016,523 nodes, 2,900,530 collapsed edges (Panama, Paradise, Pandora, Offshore, and Bahamas Leaks).
 - **Sizes**: `88.72 MiB` compressed (`.rgraph.gz`), `412.29 MiB` uncompressed (`.rgraph`).
@@ -106,7 +138,7 @@ python3 scripts/datasets/build_icij.py \
   --out-dir ./r2_ready/icij-offshore-leaks
 ```
 
-## 3. EU TED 2023 Contract Award Notices (`eu-ted-2023`)
+## 4. EU TED 2023 Contract Award Notices (`eu-ted-2023`)
 
 - **Scale**: 307,542 nodes, 1,524,563 edges (45,785 buyers, 258,744 suppliers, 1,199 CPV sectors, 1,814 NUTS regions).
 - **Sizes**: `32.56 MiB` compressed (`.rgraph.gz`), `140.17 MiB` uncompressed (`.rgraph`).

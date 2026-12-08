@@ -13,7 +13,7 @@ This guide covers building `rgraph` from source, running the bundled entity/tran
 git clone https://github.com/unbatch/rgraph.git
 cd rgraph
 
-# CLI binary (depends only on rgraph-core + memmap2)
+# CLI binary (rgraph-core + memmap2 + flate2)
 cargo build --release -p rgraph-cli
 
 # CLI with optional Apache Parquet streaming importer

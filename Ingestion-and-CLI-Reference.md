@@ -1,12 +1,12 @@
 # Ingestion & CLI Reference
 
-The `rgraph` CLI (`crates/rgraph-cli`) provides 18 subcommands for building, refreshing, inspecting, querying, analyzing, and benchmarking `RGRAPH01` snapshots.
+The `rgraph` CLI (`crates/rgraph-cli`) provides 20 subcommands for building, compressing, refreshing, inspecting, querying, analyzing, and benchmarking `RGRAPH01` snapshots.
 
 ## Subcommand Overview
 
 | Group | Subcommands |
 |---|---|
-| Build & maintenance | `generate`, `import`, `refresh`, `inspect` |
+| Build & maintenance | `generate`, `import`, `compress`, `decompress`, `refresh`, `inspect` |
 | Entity lookup | `find`, `node` |
 | Pathfinding & enumeration | `path`, `yens`, `shortest`, `pattern`, `expand`, `cross` |
 | AML & analytics | `reach`, `meet`, `cycles`, `ppr`, `components` |
@@ -89,18 +89,24 @@ rgraph import \
   --out mygraph.rgraph
 ```
 
-For 500M+ node / 5B+ edge graphs on 32 to 64 GiB build machines, add `--external`. The builder partitions forward and reverse half-arcs into sorted disk runs under `--memory-budget-mb`, builds string dictionaries with bounded k-way external merge, and streams finalized sections directly to the output snapshot:
+For `100M–500M+` node / `2B–5B+` edge graphs on `8–64 GiB` build machines, add `--external`. `ExternalNodeBuilder` streams node keys/labels/indices out-of-core and resolves edges via a 2-pass partitioned hash-join (or bypasses joins completely with `--id-mode dense-u32` on pre-indexed `0..N-1` vertex/edge shards); `ExternalCsrBuilder` spills adaptive `9 B` arcs into up to `4,096` append-only partition containers, runs parallel radix sort + pipelined ordered-drain k-way merge directly into `.rgraph` via `seek(0)` backfill, and supports `--compress-csr`, `--threads N`, `--no-header`, and repeatable/directory multi-member `.gz` inputs:
 
 ```bash
+# Build Common Crawl 2026 Hostgraph (250.6M nodes / 4.39B CSR arcs) inside 8 GiB RAM (1.51 GiB peak RSS)
 rgraph import \
-  --nodes nodes.csv \
-  --edges edges.csv \
+  --nodes ./vertices_dir \
+  --edges ./edges_dir \
   --schema schema.toml \
-  --external \
+  --format tsv --no-header --id-mode dense-u32 \
+  --external --compress-csr \
   --spill-dir /mnt/nvme/rgraph-spill \
-  --memory-budget-mb 8192 \
-  --partitions 64 \
-  --out huge-graph.rgraph
+  --memory-budget-mb 2048 \
+  --partitions 1024 --threads 16 \
+  --out cc-2026-host.rgraph
+
+# Stream-compress or decompress any existing RGRAPH01 snapshot in O(max_deg) RAM
+rgraph compress flat.rgraph compressed.rgraph
+rgraph decompress compressed.rgraph flat.rgraph
 ```
 
 Streaming Apache Parquet import works in both in-memory and `--external` modes when built with `--features parquet`:
@@ -120,7 +126,7 @@ rgraph refresh mygraph.rgraph --edges new_transfers.csv --types TRANSFERS_TO --o
 
 ## Querying, Predicates, and Exports
 
-All path and analytics subcommands support `--format text|json|dot|mermaid`, `--attrs`, `--profile`, `--direction`, `--edge-types`, `--allowed-labels`, `--exclude-labels`, `--hub-threshold`, built-in hot bounds (`--min-ts`, `--max-ts`, `--min-amount`, `--max-amount`, `--allowed-node-codes`, `--min-node-score`, `--max-node-score`), and named hot-column predicates:
+All path and analytics subcommands support `--trusted-open` (`VerifyMode::HeaderOnly` for pre-verified snapshots), `--verify` (`VerifyMode::Full`), `--format text|json|dot|mermaid`, `--attrs`, `--profile`, `--direction`, `--edge-types`, `--allowed-labels`, `--exclude-labels`, `--hub-threshold`, built-in hot bounds (`--min-ts`, `--max-ts`, `--min-amount`, `--max-amount`, `--allowed-node-codes`, `--min-node-score`, `--max-node-score`), and named hot-column predicates:
 
 ```bash
 # Built-in temporal + amount + hop-template path query

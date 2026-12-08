@@ -7,7 +7,7 @@ All bindings execute queries through `rgraph_core::engine::QueryEngine`, providi
 | Binding | Location | Transport / Runtime | Deps Beyond `rgraph-core` | Cancellation |
 |---|---|---|---|---|
 | **Rust** | `crates/rgraph-core` | Native crate | Optional `memmap2` (`0` on `wasm32`) | `CancelToken` |
-| **C-ABI v1** | `crates/rgraph-ffi` | `cdylib` (`rgraph.h`, 32 symbols) | None | `RgraphCancelToken` |
+| **C-ABI v1** | `crates/rgraph-ffi` | `cdylib` (`rgraph.h`, 39 symbols) | None | `RgraphCancelToken` |
 | **Go SDK** | `bindings/go` | Windows `CGO_ENABLED=0` (`NewLazyDLL`), Unix `cgo` `dlopen` | Go stdlib (`go 1.22+`) | `context.Context` |
 | **Python** | `crates/rgraph-py` | PyO3 (`abi3-py39`) + Maturin, GIL released | `pyo3` | GIL-free execution |
 | **WebAssembly** | `crates/rgraph-wasm` | `wasm-bindgen` (`wasm32-unknown-unknown`) | `wasm-bindgen` | Client-side buffer |
@@ -111,7 +111,7 @@ res, err := snap.Pair(ctx, alice, carol, &rgraph.QueryOptions{
 })
 ```
 
-- Pools `RgraphSearcher` handles in `sync.Pool` and binds `context.Context` cancellation to `rgraph_cancel_trigger`.
+- Pools `RgraphSearcher` handles in a bounded channel pool (`maxSearchers`, default `min(GOMAXPROCS, 8)`), calls `rgraph_searcher_release(sc)` in `defer` after every query so paged dense memory is reclaimed immediately, supports `OpenSnapshotWithOptions` (`VerifyMode`, `MaxDenseBytes`, `MaxSearchers`), and binds `context.Context` cancellation to `rgraph_cancel_trigger`.
 - On `QueryOptions`, named hot-column filters use `NamedPredicates []NamedHotPredicate`; on `EdgePredicate`, the field is `Named []NamedHotPredicate`.
 - Windows (`amd64`/`arm64`) runs with `CGO_ENABLED=0` via `syscall.NewLazyDLL`; Linux and macOS use `dlopen` under `CGO_ENABLED=1` (the C-ABI itself is also `purego`-compatible for external loaders).
 
@@ -139,6 +139,7 @@ mermaid = rgraph.to_mermaid(res)
 ```
 
 Key notes:
+- `Snapshot.open(path, verify_mode="structural", max_dense_bytes=None)` supports `"full"`, `"structural"`, and `"header_only"` plus `warm_hybrid()` and `clear_searchers()`. Pooled `Searcher` leases call `release()` on drop (`MAX_POOLED_SEARCHERS = 8`) so dense pages never accumulate across burst queries.
 - `rgraph.from_arrow(nodes, edges)` accepts PyArrow `Table`/`RecordBatch`, Polars/Pandas `DataFrame`, Arrow C Stream producers, or column dicts, auto-detecting hot columns and coercing `datetime`/`date`/`NaN`.
 - `rgraph.to_numpy(res)` converts `reach`, `ppr`, and `components` outputs to NumPy arrays.
 - Named hot-column filters on `EdgePredicate` use the field `named=[NamedHotPredicate(...)]`.

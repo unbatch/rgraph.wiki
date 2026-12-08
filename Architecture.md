@@ -41,7 +41,7 @@ All arc weights are strictly positive, guaranteeing simple (loopless) optimal wa
 
 ### Hop-Constrained Shortest Path (`search.rs`)
 - Runs `1..=max_hops` synchronous Bellman-Ford rounds reading only round `r - 1`'s frontier so hop bounds are exact.
-- **Lazy sparse/dense arenas**: `Searcher::new(n)` allocates `0` dense bytes. Queries settling strictly fewer than `32,768` distinct nodes stay inside a `<= 2 MiB` open-addressing hash table (`SPARSE_MAX_CAP = 65_536` × `16 B/slot` across `sparse` + `rehash_buf`). Setting `set_allow_dense_spill(false)` stops cleanly with `SearchStats::spilled_blocked = true` before allocating `9 * N` bytes; dense-enabled arenas call `ensure_dense()` lazily and reset in `O(|ball|)`.
+- **Lazy 2-level paged dense arenas**: `Searcher::new(n)` allocates `0` dense bytes. Queries settling fewer than `sparse_max_cap / 2` (default `32,768`) distinct nodes stay inside a `<= 1 MiB` open-addressing hash table (`rehash_buf` is freed immediately after growth). Setting `set_allow_dense_spill(false)` stops cleanly with `SearchStats::spilled_blocked = true`; dense-enabled arenas use a **2-level paged dense table** (`PAGE_SHIFT = 8`, 256 nodes = `2.25 KiB`/page, lazy `page_dir`, `O(dirty_pages)` reset) bounded by `set_max_dense_bytes(...)` and reclaimed on `release()`.
 - **Superseded-label history**: overwrites in later rounds log the replaced `(node, round, dist)` entry so backward path reconstruction never hits stale-parent bugs.
 - **Reverse A* `Potential`**: bounded reverse Dijkstra from target(s) using compact 8-byte `PotSlot` entries (`NodeId` + `f32::next_down` lower bound), admissible on directed, undirected, and asymmetric graphs.
 - **Last-round pull-back**: pulls directly from target incoming arcs whenever scanning targets is cheaper than scanning the `(max_hops - 1)` frontier.
@@ -59,7 +59,7 @@ Uses Lawler's spur-node restriction (`dev_index`), dynamic cost-cap tightening f
 - **`meet`**: multi-seed common bridge discovery (`MeetQuery`) returning aggregate rankings with per-seed `(seed, cost, hops)` legs.
 - **`cycles`**: bounded simple cycles returning to `seed` (`CyclesQuery`), rejecting 2-hop mirror backtracks while preserving minimum-cost parallel-edge cycles.
 - **`ppr`**: Local Push Personalized PageRank (`PprQuery`) with filtered outgoing degree caching (`deg_cache`).
-- **`components`**: lock-free parallel Afforest union-find (`components.rs`) with sampled neighbor hooking, largest-component skipping, remaining-edge linking, and path compression.
+- **`components`**: lock-free parallel Afforest union-find (`components.rs`) with sampled neighbor hooking, largest-component skipping, remaining-edge linking, and path compression. `compute_summary` uses an in-place MSB-tagged reverse sweep for `N < 2^31`, halving RAM to **`4 * N`** bytes (`8 * N` -> `4 * N`).
 
 ### Chronological Paths and Hop Templates (`temporal.rs`)
 - **`TemporalBounds`**: enforces monotonic edge timestamps `t(e_i) <= t(e_{i+1})`, absolute `[min_ts, max_ts]` windows, and inter-hop `[min_gap, max_gap]` gaps. When `hop_template` is absent, `max_gap` is unbounded, and `min_gap >= 0`, runs exact Pareto-minimal `(cost, last_ts)` Bellman-Ford and chronological Yen's *k*-shortest. When `max_gap`, negative gaps, or a `HopTemplate` are set, runs forward/backward stage-DAG lower-bound DP + best-first A* extraction.

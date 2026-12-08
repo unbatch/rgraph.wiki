@@ -27,17 +27,47 @@ Cold sections (keys, key index, display names, `NodeAttrs`, `EdgeAttrs`, `LabelI
 
 ![Peak Arena RAM vs. Concurrency](images/chart-arena-ram.png)
 
-`Searcher::new(n)` allocates `0` dense bytes initially. Queries settling strictly fewer than `32,768` distinct nodes stay inside the open-addressing sparse table (`<= 2 MiB` across `sparse` + `rehash_buf`). Only queries spilling at 32,768 settled nodes promote to a `9 * N`-byte dense arena:
+`Searcher::new(n)` allocates `0` dense bytes initially. Queries settling fewer than `sparse_max_cap / 2` (default `32,768`) distinct nodes stay inside the open-addressing sparse table (`<= 1 MiB`; `rehash_buf` is freed immediately after growth). Larger queries promote to a **2-level paged dense arena** (`PAGE_SHIFT = 8`, 256 nodes = `2.25 KiB`/page, capped by `dense_arena_max_mb`, or disabled via `dense_permits = 0` on 8 GiB hosts):
 
 ```text
-Service Peak Arena RAM ≈ sparse_permits * 2 MiB + dense_permits * (9 * N bytes)
+Service Peak Arena RAM ≈ sparse_permits * 1 MiB + dense_permits * min(9 * N, dense_arena_max_bytes)
 ```
 
-On the 145.6M-node Common Crawl hostgraph (`9 * N ≈ 1.22 GiB`), 32 sparse permits + 4 dense permits use **~4.9 GiB** of arena RAM instead of ~39.0 GiB for 32 uniform dense arenas.
+On the 250.6M-node Common Crawl hostgraph (`9 * N ≈ 2.10 GiB`), `16` sparse permits + `1` dense permit capped at `256 MiB` bound arena RAM to **`~272 MiB`** (and `dense_permits = 0` bounds it to `~16 MiB`).
 
 ---
 
-## Common Crawl 2026 Web Hostgraph (145.6M Nodes / 3.33B CSR Arcs)
+## Common Crawl 2026 Hostgraph (250.6M Nodes / 4.39B CSR Arcs, Compressed `RGRAPH01`)
+
+Measured on `cc-main-2026-sep-oct-nov` host-level graph (**250,557,393 nodes, 2,195,482,268 directed edges, 4,390,964,536 CSR arcs** — crossing `u32::MAX`) on `Intel Core i9-14900KF`, NVMe SSD, with `rgraph` / `rgraphd` executed inside **OS-enforced hard memory limits** (`8 GiB`, `16 GiB`, `64 GiB`):
+
+| Workload / RAM Cap | Configuration | Result | Notes |
+|---|---|---:|---|
+| External build (`8 GiB` cap) | `--external --compress-csr --id-mode dense-u32 --memory-budget-mb 2048 --partitions 1024 --threads 16` | **`1.51 GiB` peak RSS** (`2.26 GiB` commit) | Built from 240 `.gz` shards (`24.49 GiB` `.rgraph`, **`15.14 GiB` hot CSR** vs `23.48 GiB` flat) |
+| Full `--verify` (`8 GiB` cap) | Parallel CRC32C + structural verification across 29 sections | **`20.74 s`** | `50.2 MiB` peak commit |
+| `rgraphd` @ **8 GiB** RAM | `hybrid` NVMe, `dense_permits=0`, `--trusted-open` | **`63.4 ms` boot**, **`4.22 ms` `pair` p50** | `51 MiB` private heap, `ppr` `1.02 ms`, `4 * N` `/components` `4.10 s` (`5,415,456` WCC) |
+| `rgraphd` @ **16 GiB** RAM | `hybrid` NVMe, `dense=1` (`256 MiB`), `--trusted-open` | **`59.0 ms` boot**, **`1.17 ms` `pair` p50** | `52 MiB` private heap, `ppr` `0.50 ms`, `/components` `4.34 s` |
+| `rgraphd` @ **64 GiB** RAM | `ram` resident (`16.09 GiB` WS), `dense=4` (`1024 MiB`), `evict_then_warm` | **`1.60 s` ready**, **`2.57 ms` `pair` p50** | `52 MiB` private heap, `ppr` `0.66 ms`, `/components` `4.13 s` |
+
+### Flat vs. Compressed CSR (`cc-2026-domain`, 145.6M Nodes / 3.33B CSR Arcs)
+
+Streaming compression (`rgraph compress`) locally shrank the `21.60 GiB` flat snapshot to `15.50 GiB` (`10.62 GiB` hot CSR) in `175.7 s` at **`234 MiB` peak RSS**, with **100% bit-identical paths and settled counts**:
+
+| Metric (`--trusted-open`) | Flat CSR | Compressed CSR | Difference |
+|---|---:|---:|---|
+| Hot CSR RAM | `16.72 GiB` | **`10.62 GiB`** | **`-36.5%` — fits 100% resident in `16 GiB` RAM** |
+| `open + warm` (`rgraph bench`) | `1,299 ms` | **`829–899 ms`** | **`-31%` faster warmup** |
+| `pair` p50 (`strict`, `hops=5`) | `2.70 ms` | **`2.74 ms`** | `+1.5%` |
+| `rgraphd` `@ 16 GiB` `ram` mode + reload (`evict_then_warm`) | Cannot fit in `ram` mode (`16.72 GiB`) | **`200 OK`** | Resident + `1×`-RAM hot reload inside `16 GiB` |
+| `rgraphd` `@ 8 GiB` (`hybrid`, `dense=0`) | Requires `hybrid` NVMe (cannot fit `ram`) | **`58.2 ms` boot**, `1.60 ms` `pair` p50 | Runs in `hybrid` NVMe on `8 GiB` RAM (`34 MiB` heap) |
+
+### Where Compressed CSR & Hybrid Mode Pay Off
+- **Use compressed CSR + hybrid/evict-reload** when building `100M–250M+` node / `2B–4B+` arc graphs on `8–16 GiB` build hosts (`1.5 GiB` RSS instead of OOM), fitting `3B+` arcs resident in `16 GiB` RAM, or hot-reloading within `1×` RAM.
+- **Stick with flat CSR** on smaller graphs (`< 50M` nodes) on `64–256 GiB` hosts where flat CSR already fits comfortably and you want zero varint decode overhead.
+
+---
+
+## Common Crawl 2026 Domain Hostgraph (145.6M Nodes / 3.33B CSR Arcs)
 
 Measured on `cc-main-2026-sep-oct-nov` (**145,593,231 nodes, 1,664,605,536 directed edges, 3,329,211,072 CSR arcs**) on an `Intel Core i9-14900KF`, 256 GiB DDR5, NVMe SSD (`--release`, `lto = true`, `codegen-units = 1`):
 

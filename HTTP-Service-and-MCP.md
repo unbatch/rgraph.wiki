@@ -28,13 +28,15 @@ rgraphd --snapshot demo.rgraph \
 
 Start with `rgraphd examples/rgraphd.toml`. Unknown TOML keys are rejected at startup (`deny_unknown_fields`). Key operational controls:
 
-- **Arena pools**: `sparse_permits` (default `max(dense_permits * 4, 16)`) runs queries settling `< 32,768` nodes at `<= 2 MiB` each; `dense_permits` (alias `search_permits`, default `clamp(cores / 2, 1, 8)`) serves larger queries requiring `9 * N` bytes after releasing the sparse lease first. `batch_permits` and `batch_workers` bound non-interactive clients and async cross jobs.
+- **Arena pools & low-RAM controls**: `sparse_permits` (default `max(dense_permits * 4, 16)`) runs queries settling `< sparse_max_cap / 2` (default `32,768`) nodes at `<= 1 MiB` each; `dense_permits` (alias `search_permits`, default `clamp(cores / 2, 1, 8)`, set `0` on tight 8 GiB hosts to return `422 dense_disabled` on dense spill) serves larger queries via 2-level paged dense arenas (`PAGE_SHIFT = 8`, capped by `dense_arena_max_mb`). `batch_permits` and `batch_workers` bound non-interactive clients and async cross jobs.
+- **Storage mode, trusted open & reload strategy**: `storage_mode = "ram"` (default) prefaults hot CSR; `storage_mode = "hybrid"` advises `MADV_RANDOM` on large CSR arrays (`warm_hybrid()`) so 15–25+ GiB snapshots boot in `~60 ms` on `8–16 GiB` NVMe hosts. `trusted_open = true` opens pre-verified snapshots with `VerifyMode::HeaderOnly` (`< 1 ms`). `reload_strategy = "evict_then_warm"` swaps before warming and evicts old pages (`posix_fadvise` on Linux), eliminating the `2×` reload RAM spike.
+- **Global `/components` `4 * N` guard**: `/components` runs `compute_summary` (`4 * N` bytes instead of `8 * N`) under a global `State` reservation returning `507 out_of_memory` if `4 * N` exceeds available headroom.
 - **Job result budgets**: `max_results_mb` defaults to `256 MiB` (auto-scaled to `clamp(memory_limit / 4, 16 MiB, 256 MiB)` when omitted) and `max_job_result_mb` defaults to `64 MiB` (floor 64 KiB; if omitted it clamps down to `max_results_mb`; if set explicitly above `max_results_mb`, `max_results_mb` rises to match). `job_ttl_secs` defaults to `3600` (minimum `10`).
 - **Tier 2 acceleration**: opt in per dataset with `accelerate_profiles = ["default"]` and bound total accelerator RAM with `accelerate_max_mb` (`0` disables accelerators cleanly).
-- **Multi-dataset routing**: configure `[graphs.<name>]` entries (`snapshot`, `snapshot_dir`, `profile`, `accelerate_profiles`, `max_hot_mb`, `manifest_url`, `sync_interval_secs`). Root routes serve `default_graph` (defaults to `"default"` or the lexicographically first `[graphs.*]` key).
+- **Multi-dataset routing**: configure `[graphs.<name>]` entries (`snapshot`, `snapshot_dir`, `profile`, `accelerate_profiles`, `max_hot_mb`, `storage_mode`, `trusted_open`, `manifest_url`, `sync_interval_secs`). Root routes serve `default_graph` (defaults to `"default"` or the lexicographically first `[graphs.*]` key).
 - **Authentication and ACLs**: `allow_anonymous` defaults to `false` (when `true`, `[clients.anonymous]` is disallowed). Client tokens must be `>= 16` non-whitespace ASCII characters, unique, not starting with `replace-with-` (case-insensitive), and verified in constant time. Optional `allowed_graphs` restricts each client to named datasets across HTTP routes, `/jobs`, and `POST /mcp`.
 
-See [docs/service.md](https://github.com/unbatch/rgraph/blob/main/docs/service.md) for the full table of all 17 CLI flags, 15 `RGRAPHD_*` environment variables, and 31 TOML keys.
+See [docs/service.md](https://github.com/unbatch/rgraph/blob/main/docs/service.md) for the full table of CLI flags, `RGRAPHD_*` environment variables, and TOML keys.
 
 ## HTTP API Summary
 
@@ -57,7 +59,7 @@ All `POST /paths/*` and `/jobs/cross` payloads accept `hubDegree` / `hubThreshol
 
 ## Admin Endpoints (`admin = true`)
 
-- **`POST /admin/reload`**: maps a snapshot inside `snapshot_dir`, checks `max_hot_mb` and dual-snapshot `memory_limit_mb` (`507` if exceeded), warms hot pages, clears stale `DeltaOverlay` and `/components` caches, and swaps atomically. On Windows, write to a new versioned filename rather than replacing a mapped file in place.
+- **`POST /admin/reload`**: validates a snapshot inside `snapshot_dir` in `O(1)` via `inspect_snapshot` before mapping (`507` if `max_hot_mb` or `memory_limit_mb` would be exceeded), maps and swaps atomically (with `reload_strategy = "double_buffer"` warming before swap at `2×` peak RAM, or `"evict_then_warm"` swapping before warming and evicting old pages at `1×` peak RAM), and clears stale `DeltaOverlay` and `/components` caches. On Windows, write to a new versioned filename rather than replacing a mapped file in place.
 - **`GET` / `POST` / `DELETE /admin/delta`**: inspect, apply transactionally, or clear live CDC mutations:
   ```json
   {
