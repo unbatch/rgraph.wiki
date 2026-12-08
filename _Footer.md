@@ -1,0 +1,1 @@
+`rgraph` v0.1.2 · Apache-2.0 · [Repository](https://github.com/unbatch/rgraph) · [Changelog](https://github.com/unbatch/rgraph/blob/main/CHANGELOG.md) · [Issues](https://github.com/unbatch/rgraph/issues) · [Security Policy](https://github.com/unbatch/rgraph/blob/main/SECURITY.md)
