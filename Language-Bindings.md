@@ -14,6 +14,23 @@ All bindings execute queries through `rgraph_core::engine::QueryEngine`, providi
 
 Always pass verified open flags (`verify = true` / `1`) when loading snapshots from untrusted or remote sources.
 
+## Feature Parity Across Surfaces
+
+| Capability | Core (`rgraph-core`) | CLI (`rgraph`) | HTTP (`rgraphd`) | Web Explorer | MCP (`rgraph-mcp` / `/mcp`) | C-ABI (`rgraph-ffi`) | Go (`bindings/go`) | Python (`rgraph-py`) | WASM (`rgraph-wasm`) |
+|---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| Pair / Yen's *k*-shortest | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
+| Shortest / Pattern enumeration | Yes | Yes | Yes | Yes | No | Yes | Yes | Yes | Yes |
+| Induced `expand` / `reach` / `meet` | Yes | Yes | Yes | Yes | `expand`, `meet` | Yes | Yes | Yes | Yes |
+| `cycles` / `ppr` / `components` | Yes | Yes | Yes | Yes | `cycles`, `ppr` | Yes | Yes | Yes | Yes |
+| Entity search (`find` / `node`) | Yes | Yes | Yes | Yes | `find_entities` | Yes | Yes | Yes | Yes |
+| Hot-column pushdown (`ts`/`amount`/`code`/`score`/`named`) | Yes | Yes | `ts`, `amount`, `named` | `ts`, `amount` | `ts`, `amount`, `named` | Yes | Yes | Yes | Yes |
+| `TemporalBounds` & `HopTemplate` | Yes | Yes | Yes | No `minGap` | Yes | Yes | Yes | Yes | Yes |
+| Live CDC `DeltaOverlay` | Yes | No | `/admin/delta` | Live reads | Live reads | Yes | Yes | Yes | Yes |
+| `RGRAPH01` (header checksum, named cols, `LabelIndex`) | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
+| Disk-spilling external build | Yes | `--external` | No | No | No | No | No | No | No |
+| Multi-dataset, ACLs, R2 Sync | No | No | `/v1/graphs`, `/admin/sync` | Dataset switcher | `dataset` + ACL | No | No | No | R2 `fetch` |
+| Exports / Interop | DOT, Mermaid | DOT, Mermaid | OpenAPI, JSON | DOT, Mermaid | JSON, Mermaid | JSON | Go structs | Arrow, NumPy, NX, Mermaid | JSON |
+
 ---
 
 ## 1. Rust (`rgraph-core`)
