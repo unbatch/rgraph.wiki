@@ -8,6 +8,7 @@
 
 | Goal | Recommended Pages |
 |---|---|
+| Decide whether `rgraph` fits your workload vs. other graph DBs | [Why rgraph & Non-Goals](Why-rgraph) |
 | Run a local demo with Web Graph Explorer in 2 minutes | [Getting Started](Getting-Started) |
 | Import CSV, TSV, JSONL, or Parquet and author `schema.toml` | [Ingestion & CLI Reference](Ingestion-and-CLI-Reference) |
 | Understand the CSR layout, `EndpointPenalty`, and kernels | [Architecture](Architecture), [RGRAPH01 Binary Format](RGRAPH01-Binary-Format) |
@@ -23,4 +24,4 @@
 
 - **What it optimizes for**: sub-millisecond `mmap` open, `9 * N + 10 * M`-byte hot CSR RAM footprint, exact hop-bounded weighted paths with reverse A* pruning, hub caps, temporal monotonicity, and predictable single-host latency under concurrent queries.
 - **How live updates work**: pair immutable `RGRAPH01` snapshots with `rgraph refresh` (replacing selected edge types), atomic `POST /admin/reload` or `/admin/sync` swaps, and the bounded in-memory CDC `DeltaOverlay` for real-time edge additions, tombstones, and node attribute patches.
-- **What stays out of scope**: multi-writer OLTP ACID transactions, Cypher/Gremlin/SPARQL query planners, and distributed multi-host graph sharding.
+- **What stays out of scope**: multi-writer OLTP ACID transactions, Cypher/Gremlin/SPARQL query planners, and distributed multi-host graph sharding. See [Why rgraph & Non-Goals](Why-rgraph) for a detailed comparison against Neo4j, Memgraph, Kuzu, `petgraph`, and SQL recursive CTEs.

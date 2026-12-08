@@ -1,5 +1,6 @@
 ### Overview
 - [Home](Home)
+- [Why rgraph & Non-Goals](Why-rgraph)
 - [Getting Started](Getting-Started)
 - [Benchmarks & Memory](Benchmarks-and-Memory)
 
